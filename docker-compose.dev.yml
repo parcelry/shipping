@@ -1,0 +1,19 @@
+# Backing services for local development. The service itself runs on the host
+# (npm run build && npm start), see README.
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: shipping
+      POSTGRES_PASSWORD: shipping
+      POSTGRES_DB: shipping
+    ports:
+      - "5433:5432"
+    volumes:
+      - ./scripts/dev-initdb.sql:/docker-entrypoint-initdb.d/10-test-db.sql:ro
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
