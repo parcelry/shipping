@@ -1,0 +1,84 @@
+export interface AppConfig {
+  serviceName: 'shipping';
+  logLevel: string;
+  port: number;
+  databaseUrl: string;
+  amqpUrl: string;
+  jwtSecret: string;
+  serviceAuthSecret: string;
+  coreApiUrl: string;
+  inventoryUrl: string;
+  httpTimeoutMs: number;
+  carriers: {
+    sandbox: { url: string; apiKey: string };
+  };
+  trackingPollSeconds: number;
+  labelRetrySeconds: number;
+  labelMaxAttempts: number;
+  outboxPollMs: number;
+  defaultOriginCountry: string;
+  fallbackUnitWeightGrams: number;
+}
+
+type Env = Record<string, string | undefined>;
+
+function str(env: Env, key: string, fallback?: string): string {
+  const value = env[key];
+  if (value !== undefined && value !== '') return value;
+  if (fallback !== undefined) return fallback;
+  throw new Error(`missing required environment variable ${key}`);
+}
+
+function int(env: Env, key: string, fallback: number): number {
+  const raw = env[key];
+  if (raw === undefined || raw === '') return fallback;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value < 0) {
+    throw new Error(`environment variable ${key} must be a non-negative number, got "${raw}"`);
+  }
+  return value;
+}
+
+function trimSlash(url: string): string {
+  return url.replace(/\/+$/, '');
+}
+
+export function loadConfig(env: Env = process.env): AppConfig {
+  const sandboxUrl = env.CARRIER_API_URL || 'http://carrier-sandbox:3900';
+
+  return {
+    serviceName: 'shipping',
+    logLevel: str(env, 'LOG_LEVEL', 'info'),
+    port: int(env, 'PORT', 3000),
+    databaseUrl: str(env, 'DATABASE_URL'),
+    amqpUrl: str(env, 'AMQP_URL', 'amqp://guest:guest@localhost:5672/'),
+    jwtSecret: str(env, 'JWT_SECRET'),
+    serviceAuthSecret: str(env, 'SERVICE_AUTH_SECRET'),
+    coreApiUrl: trimSlash(str(env, 'CORE_API_URL', 'http://core-api:8000')),
+    inventoryUrl: trimSlash(str(env, 'INVENTORY_URL', 'http://inventory:8080')),
+    httpTimeoutMs: int(env, 'HTTP_TIMEOUT_MS', 5000),
+    carriers: {
+      sandbox: {
+        url: trimSlash(sandboxUrl),
+        apiKey: str(env, 'CARRIER_SANDBOX_API_KEY', ''),
+      },
+    },
+    trackingPollSeconds: int(env, 'TRACKING_POLL_SECONDS', 10),
+    labelRetrySeconds: 30,
+    labelMaxAttempts: 5,
+    outboxPollMs: int(env, 'OUTBOX_POLL_MS', 1000),
+    defaultOriginCountry: str(env, 'DEFAULT_ORIGIN_COUNTRY', 'NL'),
+    fallbackUnitWeightGrams: 500,
+  };
+}
+
+/** Country a warehouse ships from; used as rate-shopping origin. */
+const WAREHOUSE_COUNTRY: Record<string, string> = {
+  AMS1: 'NL',
+  LEJ1: 'DE',
+};
+
+export function originCountry(warehouseCode: string | null | undefined, fallback: string): string {
+  if (!warehouseCode) return fallback;
+  return WAREHOUSE_COUNTRY[warehouseCode.toUpperCase()] ?? fallback;
+}
