@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest';
+import { loadConfig, originCountry } from '../../src/config';
+
+const BASE = {
+  DATABASE_URL: 'postgresql://shipping:shipping@localhost:5432/shipping',
+  JWT_SECRET: 'dev-only-change-me',
+  SERVICE_AUTH_SECRET: 'dev-only-change-me-too',
+};
+
+describe('loadConfig', () => {
+  it('applies defaults', () => {
+    const cfg = loadConfig(BASE);
+    expect(cfg.port).toBe(3000);
+    expect(cfg.trackingPollSeconds).toBe(10);
+    expect(cfg.coreApiUrl).toBe('http://core-api:8000');
+    expect(cfg.inventoryUrl).toBe('http://inventory:8080');
+    expect(cfg.carriers.sandbox.url).toBe('http://carrier-sandbox:3900');
+    expect(cfg.labelMaxAttempts).toBe(5);
+    expect(cfg.fallbackUnitWeightGrams).toBe(500);
+  });
+
+  it('requires the secrets and the database', () => {
+    expect(() => loadConfig({ ...BASE, DATABASE_URL: undefined })).toThrowError(/DATABASE_URL/);
+    expect(() => loadConfig({ ...BASE, JWT_SECRET: '' })).toThrowError(/JWT_SECRET/);
+    expect(() => loadConfig({ ...BASE, SERVICE_AUTH_SECRET: undefined })).toThrowError(/SERVICE_AUTH_SECRET/);
+  });
+
+  it('reads the carrier api url, trimming trailing slashes', () => {
+    expect(loadConfig({ ...BASE, CARRIER_API_URL: 'http://sandbox:3900/' }).carriers.sandbox.url).toBe('http://sandbox:3900');
+  });
+
+  it('rejects junk numbers', () => {
+    expect(() => loadConfig({ ...BASE, PORT: 'abc' })).toThrowError(/PORT/);
+    expect(() => loadConfig({ ...BASE, TRACKING_POLL_SECONDS: '-1' })).toThrowError(/TRACKING_POLL_SECONDS/);
+  });
+});
+
+describe('originCountry', () => {
+  it('maps warehouses to countries', () => {
+    expect(originCountry('AMS1', 'NL')).toBe('NL');
+    expect(originCountry('lej1', 'NL')).toBe('DE');
+    expect(originCountry('XXX9', 'NL')).toBe('NL');
+    expect(originCountry(null, 'BE')).toBe('BE');
+  });
+});
