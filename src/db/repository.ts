@@ -1,5 +1,5 @@
 import { Pool, PoolClient } from 'pg';
-import { Address, OrderLine, ServiceLevel, Shipment, ShipmentStatus } from '../types';
+import { Address, Label, OrderLine, ServiceLevel, Shipment, ShipmentStatus } from '../types';
 
 export type Db = Pool | PoolClient;
 
@@ -24,6 +24,16 @@ export interface ShipmentFilter {
   orderId?: string;
   limit: number;
   offset: number;
+}
+
+export interface LabelDetails {
+  carrier: string;
+  service: string;
+  trackingNumber: string;
+  trackingUrl: string | null;
+  carrierLabelId: string;
+  costCents: number;
+  currency: string;
 }
 
 const SHIPMENT_COLUMNS = `
@@ -166,6 +176,17 @@ export class ShipmentRepository {
     return { items: items.rows.map(mapShipment), total: total.rows[0].n };
   }
 
+  async setLabelCreated(db: Db, id: string, label: LabelDetails): Promise<boolean> {
+    const res = await db.query(
+      `UPDATE shipments
+          SET status = 'label_created', carrier = $2, service = $3, tracking_number = $4, tracking_url = $5,
+              carrier_label_id = $6, cost_cents = $7, currency = $8, last_error = NULL, next_attempt_at = NULL, updated_at = now()
+        WHERE id = $1 AND status = 'pending'`,
+      [id, label.carrier, label.service, label.trackingNumber, label.trackingUrl, label.carrierLabelId, label.costCents, label.currency],
+    );
+    return res.rowCount === 1;
+  }
+
   /** Guarded status change; false when the row was not in `from` any more. */
   async setStatus(db: Db, id: string, from: ShipmentStatus, to: ShipmentStatus, at: Date = new Date()): Promise<boolean> {
     const stamp =
@@ -180,5 +201,21 @@ export class ShipmentRepository {
   }
 
   // ---- labels & tracking ---------------------------------------------------
+
+  async insertLabel(db: Db, shipmentId: string, format: string, content: string): Promise<void> {
+    await db.query(
+      `INSERT INTO labels (shipment_id, format, content) VALUES ($1, $2, $3)
+       ON CONFLICT (shipment_id) DO UPDATE SET format = EXCLUDED.format, content = EXCLUDED.content, created_at = now()`,
+      [shipmentId, format, content],
+    );
+  }
+
+  async getLabel(shipmentId: string): Promise<Label | null> {
+    const res = await this.pool.query('SELECT shipment_id, format, content, created_at FROM labels WHERE shipment_id = $1', [
+      shipmentId,
+    ]);
+    const row = res.rows[0];
+    return row ? { shipmentId: row.shipment_id, format: row.format, content: row.content, createdAt: row.created_at } : null;
+  }
 
 }
