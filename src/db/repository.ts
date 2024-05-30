@@ -98,6 +98,22 @@ export class ShipmentRepository {
     }
   }
 
+  // ---- consumer idempotency ------------------------------------------------
+
+  /** Returns false when the event was already handled. */
+  async markProcessed(eventId: string, eventType: string, db: Db = this.pool): Promise<boolean> {
+    const res = await db.query(
+      'INSERT INTO processed_events (event_id, event_type) VALUES ($1, $2) ON CONFLICT (event_id) DO NOTHING',
+      [eventId, eventType],
+    );
+    return res.rowCount === 1;
+  }
+
+  async isProcessed(eventId: string): Promise<boolean> {
+    const res = await this.pool.query('SELECT 1 FROM processed_events WHERE event_id = $1', [eventId]);
+    return res.rowCount === 1;
+  }
+
   // ---- shipments -----------------------------------------------------------
 
   /** Returns null when a shipment for the order already exists. */
