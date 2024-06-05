@@ -1,5 +1,6 @@
 import { Pool, PoolClient } from 'pg';
-import { Address, Label, OrderLine, ServiceLevel, Shipment, ShipmentStatus } from '../types';
+import { Envelope } from '../events/envelope';
+import { Address, Label, OrderLine, ServiceLevel, Shipment, ShipmentStatus, TrackingEvent } from '../types';
 
 export type Db = Pool | PoolClient;
 
@@ -34,6 +35,13 @@ export interface LabelDetails {
   carrierLabelId: string;
   costCents: number;
   currency: string;
+}
+
+export interface OutboxRow {
+  id: number;
+  eventId: string;
+  eventType: string;
+  payload: Envelope<unknown>;
 }
 
 const SHIPMENT_COLUMNS = `
@@ -216,6 +224,25 @@ export class ShipmentRepository {
     return res.rowCount === 1;
   }
 
+  async recordLabelFailure(db: Db, id: string, attempts: number, lastError: string, nextAttemptAt: Date | null): Promise<void> {
+    await db.query(
+      'UPDATE shipments SET label_attempts = $2, last_error = $3, next_attempt_at = $4, updated_at = now() WHERE id = $1',
+      [id, attempts, lastError.slice(0, 500), nextAttemptAt],
+    );
+  }
+
+  /** Pending shipments whose label purchase is due for another try. */
+  async listDueLabelRetries(limit: number, now: Date = new Date()): Promise<Shipment[]> {
+    const res = await this.pool.query(
+      `SELECT ${SHIPMENT_COLUMNS} FROM shipments
+        WHERE status = 'pending' AND (next_attempt_at IS NULL OR next_attempt_at <= $1)
+        ORDER BY created_at
+        LIMIT $2`,
+      [now, limit],
+    );
+    return res.rows.map(mapShipment);
+  }
+
   // ---- labels & tracking ---------------------------------------------------
 
   async insertLabel(db: Db, shipmentId: string, format: string, content: string): Promise<void> {
@@ -234,4 +261,55 @@ export class ShipmentRepository {
     return row ? { shipmentId: row.shipment_id, format: row.format, content: row.content, createdAt: row.created_at } : null;
   }
 
+  /** One event per status; a later report for the same status (the carrier's own timestamp) wins. */
+  async addTrackingEvent(db: Db, shipmentId: string, ev: TrackingEvent): Promise<void> {
+    await db.query(
+      `INSERT INTO tracking_events (shipment_id, status, description, location, occurred_at)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (shipment_id, status) DO UPDATE
+         SET description = EXCLUDED.description, location = EXCLUDED.location, occurred_at = EXCLUDED.occurred_at
+       WHERE tracking_events.occurred_at IS DISTINCT FROM EXCLUDED.occurred_at`,
+      [shipmentId, ev.status, ev.description, ev.location, ev.occurredAt],
+    );
+  }
+
+  async listTrackingEvents(shipmentId: string, db: Db = this.pool): Promise<TrackingEvent[]> {
+    const res = await db.query(
+      'SELECT status, description, location, occurred_at FROM tracking_events WHERE shipment_id = $1 ORDER BY occurred_at, id',
+      [shipmentId],
+    );
+    return res.rows.map((r) => ({
+      status: r.status,
+      description: r.description,
+      location: r.location,
+      occurredAt: r.occurred_at,
+    }));
+  }
+
+  // ---- outbox --------------------------------------------------------------
+
+  async enqueueEvent(db: Db, envelope: Envelope<unknown>): Promise<void> {
+    await db.query('INSERT INTO outbox (event_id, event_type, payload) VALUES ($1, $2, $3)', [
+      envelope.id,
+      envelope.type,
+      JSON.stringify(envelope),
+    ]);
+  }
+
+  async lockUnpublished(db: Db, limit: number): Promise<OutboxRow[]> {
+    const res = await db.query(
+      `SELECT id, event_id, event_type, payload FROM outbox
+        WHERE published_at IS NULL
+        ORDER BY id
+        LIMIT $1
+        FOR UPDATE SKIP LOCKED`,
+      [limit],
+    );
+    return res.rows.map((r) => ({ id: r.id, eventId: r.event_id, eventType: r.event_type, payload: r.payload }));
+  }
+
+  async markPublished(db: Db, ids: number[]): Promise<void> {
+    if (ids.length === 0) return;
+    await db.query('UPDATE outbox SET published_at = now() WHERE id = ANY($1::bigint[])', [ids]);
+  }
 }
