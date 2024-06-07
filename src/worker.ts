@@ -10,6 +10,7 @@ import { buildHandlers } from './events/handlers';
 import { OutboxPublisher } from './events/outbox';
 import { retryLabels } from './jobs/labelRetry';
 import { JobRunner } from './jobs/runner';
+import { pollTracking } from './jobs/trackingPoller';
 import { createLogger, errInfo } from './logger';
 import { ShipmentService } from './shipments/service';
 
@@ -46,6 +47,11 @@ async function main(): Promise<void> {
   const jobs = new JobRunner(log);
 
   jobs.add({ name: 'outbox', intervalMs: config.outboxPollMs, run: async () => void (await outbox.drain()) });
+  jobs.add({
+    name: 'tracking-poller',
+    intervalMs: config.trackingPollSeconds * 1000,
+    run: async () => void (await pollTracking(repo, carriers, service, log)),
+  });
   jobs.add({
     name: 'label-retry',
     intervalMs: Math.max(1000, Math.floor((config.labelRetrySeconds * 1000) / 2)),

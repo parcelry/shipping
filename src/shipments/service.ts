@@ -1,15 +1,16 @@
 import { randomUUID } from 'crypto';
 import { CarrierRegistry } from '../carriers/registry';
 import { selectRate } from '../carriers/rates';
-import { CarrierError, PurchasedLabel, Rate } from '../carriers/types';
+import { CarrierError, CarrierTracking, PurchasedLabel, Rate } from '../carriers/types';
 import { CoreOrder, OrderSource } from '../clients/coreApi';
 import { SkuInfo, SkuSource } from '../clients/inventory';
 import { originCountry } from '../config';
-import { ShipmentRepository } from '../db/repository';
+import { Db, ShipmentRepository } from '../db/repository';
 import { Envelope, newEnvelope } from '../events/envelope';
 import { isZpl, renderLabel } from '../legacy/zpl';
 import { Logger, errInfo } from '../logger';
-import { Address, OrderLine, ServiceLevel, Shipment, isServiceLevel } from '../types';
+import { Address, CarrierStatus, OrderLine, ServiceLevel, Shipment, isServiceLevel } from '../types';
+import { planTransitions } from './stateMachine';
 import { parcelWeightGrams } from './weight';
 
 export interface ServiceOptions {
@@ -28,6 +29,14 @@ export interface ServiceDeps {
   options: ServiceOptions;
 }
 
+/** Thrown for events we cannot act on yet; the consumer redelivers. */
+export class RetryableEventError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'RetryableEventError';
+  }
+}
+
 interface OrderConfirmedData {
   order_id?: string;
   order_number?: string;
@@ -39,6 +48,13 @@ interface OrderConfirmedData {
   /** pre-v2 producers called it shipping_address */
   shipping_address?: Address;
   service_level?: string;
+}
+
+interface ReservationCommittedData {
+  reservation_id?: string;
+  order_id?: string;
+  shipment_id?: string;
+  warehouse_code?: string;
 }
 
 function validAddress(a: unknown): a is Address {
@@ -113,7 +129,7 @@ export class ShipmentService {
     const customerId = order?.customer_id ?? data.customer_id;
     if (!validAddress(shipToRaw) || !validLines(lines) || !customerId) {
       // Nothing sensible to ship. Redelivery gives core-api a chance to answer.
-      throw new Error(`order ${orderId}: no usable ship_to/lines from core-api or event`);
+      throw new RetryableEventError(`order ${orderId}: no usable ship_to/lines from core-api or event`);
     }
 
     const serviceLevelRaw = order?.service_level ?? data.service_level ?? order?.customer?.shipping_prefs?.default_service_level;
@@ -303,4 +319,107 @@ export class ShipmentService {
     });
   }
 
+  // ---------------------------------------------------------------------------
+  // reservation.committed
+  // ---------------------------------------------------------------------------
+
+  async handleReservationCommitted(env: Envelope): Promise<void> {
+    const data = env.data as ReservationCommittedData;
+    await this.repo.tx(async (db) => {
+      let shipment = data.shipment_id ? await this.repo.lockShipment(db, data.shipment_id) : null;
+      if (!shipment && data.order_id) {
+        const byOrder = await this.repo.getByOrderId(data.order_id, db);
+        shipment = byOrder ? await this.repo.lockShipment(db, byOrder.id) : null;
+      }
+      if (!shipment) {
+        // order.confirmed still in flight on another delivery
+        throw new RetryableEventError(
+          `reservation.committed for unknown shipment ${data.shipment_id ?? '-'} / order ${data.order_id ?? '-'}`,
+        );
+      }
+      if (!(await this.repo.markProcessed(env.id, env.type, db))) return;
+      const moved = await this.repo.setStatus(db, shipment.id, 'label_created', 'ready_for_pickup');
+      this.log.info({ shipmentId: shipment.id, from: shipment.status, moved }, 'reservation committed');
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // tracking
+  // ---------------------------------------------------------------------------
+
+  /** Stores what the carrier reported and moves the shipment along. */
+  async applyTracking(shipmentId: string, tracking: CarrierTracking): Promise<string[]> {
+    return this.repo.tx(async (db) => {
+      const current = await this.repo.lockShipment(db, shipmentId);
+      if (!current) return [];
+      for (const ev of tracking.events) {
+        if (Number.isNaN(ev.occurredAt.getTime())) continue;
+        await this.repo.addTrackingEvent(db, current.id, ev);
+      }
+      return this.advance(db, current.id, tracking.status);
+    });
+  }
+
+  /**
+   * Applies every transition that is due for the shipment. Must run inside a
+   * transaction that holds the row lock; events go to the outbox in the same
+   * transaction so each is published exactly once.
+   */
+  private async advance(db: Db, shipmentId: string, carrierStatus: CarrierStatus): Promise<string[]> {
+    const s = await this.repo.getShipment(shipmentId, db);
+    if (!s) return [];
+    const steps = planTransitions({
+      status: s.status,
+      reservationCommitted: s.status !== 'label_created',
+      carrierStatus,
+    });
+    if (steps.length === 0) return [];
+
+    const events = await this.repo.listTrackingEvents(s.id, db);
+    const timeOf = (status: string) => events.find((e) => e.status === status)?.occurredAt ?? new Date();
+
+    let from = s.status;
+    const applied: string[] = [];
+    for (const to of steps) {
+      const at = to === 'shipped' ? timeOf('picked_up') : to === 'delivered' ? timeOf('delivered') : new Date();
+      if (!(await this.repo.setStatus(db, s.id, from, to, at))) break;
+      if (to === 'shipped') {
+        await this.repo.enqueueEvent(
+          db,
+          newEnvelope(
+            'shipment.shipped',
+            {
+              shipment_id: s.id,
+              order_id: s.orderId,
+              customer_id: s.customerId,
+              carrier: s.carrier,
+              service: s.service,
+              tracking_number: s.trackingNumber,
+              tracking_url: s.trackingUrl,
+              shipped_at: at.toISOString(),
+            },
+            s.correlationId,
+          ),
+        );
+      } else if (to === 'delivered') {
+        await this.repo.enqueueEvent(
+          db,
+          newEnvelope(
+            'shipment.delivered',
+            {
+              shipment_id: s.id,
+              order_id: s.orderId,
+              customer_id: s.customerId,
+              tracking_number: s.trackingNumber,
+              delivered_at: at.toISOString(),
+            },
+            s.correlationId,
+          ),
+        );
+      }
+      applied.push(to);
+      from = to;
+    }
+    return applied;
+  }
 }

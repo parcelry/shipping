@@ -243,6 +243,19 @@ export class ShipmentRepository {
     return res.rows.map(mapShipment);
   }
 
+  /** Shipments the tracking poller still has to follow. */
+  async listTrackable(limit: number): Promise<Shipment[]> {
+    const res = await this.pool.query(
+      `SELECT ${SHIPMENT_COLUMNS} FROM shipments
+        WHERE status IN ('ready_for_pickup', 'shipped', 'in_transit')
+          AND tracking_number IS NOT NULL
+        ORDER BY updated_at
+        LIMIT $1`,
+      [limit],
+    );
+    return res.rows.map(mapShipment);
+  }
+
   // ---- labels & tracking ---------------------------------------------------
 
   async insertLabel(db: Db, shipmentId: string, format: string, content: string): Promise<void> {

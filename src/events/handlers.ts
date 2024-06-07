@@ -4,5 +4,6 @@ import { EventHandler } from './consumer';
 export function buildHandlers(service: ShipmentService): Record<string, EventHandler> {
   return {
     'order.confirmed': (env) => service.handleOrderConfirmed(env),
+    'reservation.committed': (env) => service.handleReservationCommitted(env),
   };
 }
