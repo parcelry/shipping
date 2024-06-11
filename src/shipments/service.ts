@@ -10,7 +10,7 @@ import { Envelope, newEnvelope } from '../events/envelope';
 import { isZpl, renderLabel } from '../legacy/zpl';
 import { Logger, errInfo } from '../logger';
 import { Address, CarrierStatus, OrderLine, ServiceLevel, Shipment, isServiceLevel } from '../types';
-import { planTransitions } from './stateMachine';
+import { canVoid, planTransitions } from './stateMachine';
 import { parcelWeightGrams } from './weight';
 
 export interface ServiceOptions {
@@ -27,6 +27,13 @@ export interface ServiceDeps {
   skus: SkuSource;
   log: Logger;
   options: ServiceOptions;
+}
+
+export class NotVoidableError extends Error {
+  constructor(public readonly status: string) {
+    super(`shipment in status ${status} cannot be voided`);
+    this.name = 'NotVoidableError';
+  }
 }
 
 /** Thrown for events we cannot act on yet; the consumer redelivers. */
@@ -55,6 +62,12 @@ interface ReservationCommittedData {
   order_id?: string;
   shipment_id?: string;
   warehouse_code?: string;
+}
+
+interface OrderCancelledData {
+  order_id?: string;
+  reservation_id?: string | null;
+  reason?: string;
 }
 
 function validAddress(a: unknown): a is Address {
@@ -272,6 +285,7 @@ export class ShipmentService {
     });
 
     if (!stored) {
+      // voided (order cancelled) while we were talking to the carrier
       this.log.warn({ shipmentId: shipment.id, labelId: label.labelId }, 'shipment no longer pending, voiding fresh label');
       await adapterFor(rate)
         ?.voidLabel(label.labelId)
@@ -341,6 +355,66 @@ export class ShipmentService {
       const moved = await this.repo.setStatus(db, shipment.id, 'label_created', 'ready_for_pickup');
       this.log.info({ shipmentId: shipment.id, from: shipment.status, moved }, 'reservation committed');
     });
+  }
+
+  // ---------------------------------------------------------------------------
+  // order.cancelled / manual void
+  // ---------------------------------------------------------------------------
+
+  async handleOrderCancelled(env: Envelope): Promise<void> {
+    const data = env.data as OrderCancelledData;
+    if (!data.order_id) return;
+    if (await this.repo.isProcessed(env.id)) return;
+    const shipment = await this.repo.getByOrderId(data.order_id);
+    if (shipment) {
+      try {
+        await this.voidShipment(shipment.id, data.reason || 'order_cancelled');
+      } catch (err) {
+        if (!(err instanceof NotVoidableError)) throw err;
+        this.log.warn({ shipmentId: shipment.id, status: err.status }, 'order cancelled but shipment can no longer be voided');
+      }
+    }
+    await this.repo.markProcessed(env.id, env.type);
+  }
+
+  /**
+   * Voids the label at the carrier and marks the shipment voided. Throws
+   * NotVoidableError once the parcel is with the carrier.
+   */
+  async voidShipment(shipmentId: string, reason: string): Promise<Shipment | null> {
+    const shipment = await this.repo.getShipment(shipmentId);
+    if (!shipment) return null;
+    if (shipment.status === 'voided') return shipment;
+    if (!canVoid(shipment.status)) throw new NotVoidableError(shipment.status);
+
+    if (shipment.carrier && shipment.carrierLabelId) {
+      const adapter = this.carriers.forCarrier(shipment.carrier);
+      try {
+        await adapter?.voidLabel(shipment.carrierLabelId);
+      } catch (err) {
+        if (err instanceof CarrierError && err.code === 'already_picked_up') throw new NotVoidableError('shipped');
+        throw err;
+      }
+    }
+
+    await this.repo.tx(async (db) => {
+      const current = await this.repo.lockShipment(db, shipmentId);
+      if (!current || current.status === 'voided') return;
+      if (!canVoid(current.status)) throw new NotVoidableError(current.status);
+      await this.repo.setStatus(db, current.id, current.status, 'voided');
+      await this.repo.addTrackingEvent(db, current.id, {
+        status: 'voided',
+        description: 'Shipment voided',
+        location: null,
+        occurredAt: new Date(),
+      });
+      await this.repo.enqueueEvent(
+        db,
+        newEnvelope('shipment.voided', { shipment_id: current.id, order_id: current.orderId, reason }, current.correlationId),
+      );
+    });
+    this.log.info({ shipmentId, reason }, 'shipment voided');
+    return this.repo.getShipment(shipmentId);
   }
 
   // ---------------------------------------------------------------------------
