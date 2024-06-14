@@ -496,4 +496,22 @@ export class ShipmentService {
     }
     return applied;
   }
+
+  // ---------------------------------------------------------------------------
+  // quotes
+  // ---------------------------------------------------------------------------
+
+  async quote(req: { shipTo: { country: string; postal_code?: string }; serviceLevel: ServiceLevel; weightGrams: number }): Promise<Rate | null> {
+    // FIXME(SHIP-207): quotes do not know the customer's preferred carrier or
+    // the warehouse the order will ship from, so a quote can differ slightly
+    // from the label we end up buying.
+    const rates = await this.carriers.shop({
+      fromCountry: this.opts.defaultOriginCountry,
+      toCountry: req.shipTo.country.toUpperCase(),
+      toPostalCode: req.shipTo.postal_code ?? '',
+      weightGrams: req.weightGrams,
+      serviceLevel: req.serviceLevel,
+    });
+    return selectRate(rates, { serviceLevel: req.serviceLevel });
+  }
 }

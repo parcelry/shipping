@@ -44,6 +44,15 @@ export interface OutboxRow {
   payload: Envelope<unknown>;
 }
 
+/** Read side used by the HTTP API. Kept small so handlers can be tested with a fake. */
+export interface ShipmentReader {
+  listShipments(filter: ShipmentFilter): Promise<{ items: Shipment[]; total: number }>;
+  getShipment(id: string): Promise<Shipment | null>;
+  listByOrder(orderId: string): Promise<Shipment[]>;
+  getLabel(shipmentId: string): Promise<Label | null>;
+  listTrackingEvents(shipmentId: string): Promise<TrackingEvent[]>;
+}
+
 const SHIPMENT_COLUMNS = `
   id, order_id, order_number, customer_id, reservation_id, warehouse_code, status, service_level,
   carrier, service, tracking_number, tracking_url, carrier_label_id, cost_cents,
@@ -84,7 +93,7 @@ function mapShipment(row: any): Shipment {
   };
 }
 
-export class ShipmentRepository {
+export class ShipmentRepository implements ShipmentReader {
   constructor(private readonly pool: Pool) {}
 
   async ping(): Promise<void> {
