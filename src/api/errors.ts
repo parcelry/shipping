@@ -25,6 +25,12 @@ export function installErrorHandlers(app: FastifyInstance): void {
       reply.status(err.statusCode).send(errorBody(err.code, err.message));
       return;
     }
+    const status = (err as FastifyError).statusCode;
+    if (status && status >= 400 && status < 500) {
+      // body parse errors, payload too large, ...
+      reply.status(status).send(errorBody(status === 400 ? 'bad_request' : 'request_error', err.message));
+      return;
+    }
     request.log.error({ err }, 'unhandled error');
     reply.status(500).send(errorBody('internal_error', 'internal server error'));
   });

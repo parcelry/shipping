@@ -94,6 +94,17 @@ describe('shipping API', () => {
       expect(res.json()).toEqual({ error: { code: 'not_found', message: expect.any(String) } });
     });
 
+    it('uses the platform error shape for malformed JSON', async () => {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/internal/rates/quote',
+        headers: { ...bearer(serviceToken()), 'content-type': 'application/json' },
+        payload: '{"ship_to": ',
+      });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().error.code).toBe('bad_request');
+    });
+
     it('hides internals on unexpected errors', async () => {
       fake.getShipment = async () => {
         throw new Error('connection terminated unexpectedly');
