@@ -196,6 +196,11 @@ describe('shipping API', () => {
       const limit = await app.inject({ method: 'GET', url: '/v1/shipments?limit=abc', headers: bearer(staffToken()) });
       expect(limit.statusCode).toBe(400);
     });
+
+    it('caps the page size', async () => {
+      await app.inject({ method: 'GET', url: '/v1/shipments?limit=5000&offset=20', headers: bearer(staffToken()) });
+      expect(fake.lastFilter).toMatchObject({ limit: 200, offset: 20 });
+    });
   });
 
   describe('GET /v1/shipments/:id', () => {

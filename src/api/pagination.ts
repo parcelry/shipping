@@ -1,6 +1,7 @@
 import { ApiError } from './errors';
 
 export const DEFAULT_LIMIT = 50;
+export const MAX_LIMIT = 200;
 
 function parse(raw: unknown, name: string, fallback: number): number {
   if (raw === undefined || raw === '') return fallback;
@@ -10,8 +11,9 @@ function parse(raw: unknown, name: string, fallback: number): number {
 }
 
 export function parsePagination(query: { limit?: unknown; offset?: unknown }): { limit: number; offset: number } {
+  const limit = parse(query.limit, 'limit', DEFAULT_LIMIT);
   return {
-    limit: parse(query.limit, 'limit', DEFAULT_LIMIT),
+    limit: Math.min(Math.max(limit, 1), MAX_LIMIT),
     offset: parse(query.offset, 'offset', 0),
   };
 }
