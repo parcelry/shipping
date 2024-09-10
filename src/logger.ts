@@ -10,6 +10,7 @@ export function createLogger(name: string, level = 'info'): Logger {
     formatters: {
       level: (label) => ({ level: label }),
     },
+    redact: ['req.headers.authorization', 'req.headers["x-carrier-key"]'],
   });
 }
 
