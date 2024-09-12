@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.0
+- Authorization and carrier key headers are redacted in logs.
+
 ## 1.2.0
 - List page size is capped at 200.
 
