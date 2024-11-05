@@ -1,5 +1,6 @@
 import { AppConfig } from '../config';
 import { Logger, errInfo } from '../logger';
+import { FastFreightAdapter } from './fastfreight';
 import { SandboxCarrierAdapter } from './sandbox';
 import { CarrierAdapter, CarrierInfo, Rate, RateRequest } from './types';
 
@@ -52,5 +53,15 @@ export function buildCarrierRegistry(config: AppConfig, log?: Logger): CarrierRe
       timeoutMs: config.httpTimeoutMs,
     }),
   ];
+  if (config.carriers.fastfreight.enabled) {
+    adapters.push(
+      new FastFreightAdapter({
+        url: config.carriers.fastfreight.url,
+        apiKey: config.carriers.fastfreight.apiKey,
+        accountNumber: config.carriers.fastfreight.accountNumber,
+        timeoutMs: config.httpTimeoutMs,
+      }),
+    );
+  }
   return new CarrierRegistry(adapters, log);
 }

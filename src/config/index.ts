@@ -11,6 +11,7 @@ export interface AppConfig {
   httpTimeoutMs: number;
   carriers: {
     sandbox: { url: string; apiKey: string };
+    fastfreight: { enabled: boolean; url: string; apiKey: string; accountNumber: string };
   };
   trackingPollSeconds: number;
   labelRetrySeconds: number;
@@ -39,6 +40,12 @@ function int(env: Env, key: string, fallback: number): number {
   return value;
 }
 
+function bool(env: Env, key: string, fallback: boolean): boolean {
+  const raw = env[key];
+  if (raw === undefined || raw === '') return fallback;
+  return ['1', 'true', 'yes', 'on'].includes(raw.toLowerCase());
+}
+
 function trimSlash(url: string): string {
   return url.replace(/\/+$/, '');
 }
@@ -61,6 +68,12 @@ export function loadConfig(env: Env = process.env): AppConfig {
       sandbox: {
         url: trimSlash(sandboxUrl),
         apiKey: str(env, 'CARRIER_SANDBOX_API_KEY', ''),
+      },
+      fastfreight: {
+        enabled: bool(env, 'FASTFREIGHT_ENABLED', false),
+        url: trimSlash(str(env, 'FASTFREIGHT_URL', 'https://api.fastfreight.example/v2')),
+        apiKey: str(env, 'FASTFREIGHT_API_KEY', ''),
+        accountNumber: str(env, 'FASTFREIGHT_ACCOUNT', ''),
       },
     },
     trackingPollSeconds: int(env, 'TRACKING_POLL_SECONDS', 10),

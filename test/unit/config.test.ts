@@ -15,6 +15,7 @@ describe('loadConfig', () => {
     expect(cfg.coreApiUrl).toBe('http://core-api:8000');
     expect(cfg.inventoryUrl).toBe('http://inventory:8080');
     expect(cfg.carriers.sandbox.url).toBe('http://carrier-sandbox:3900');
+    expect(cfg.carriers.fastfreight.enabled).toBe(false);
     expect(cfg.labelMaxAttempts).toBe(5);
     expect(cfg.fallbackUnitWeightGrams).toBe(500);
   });
@@ -32,6 +33,11 @@ describe('loadConfig', () => {
   it('rejects junk numbers', () => {
     expect(() => loadConfig({ ...BASE, PORT: 'abc' })).toThrowError(/PORT/);
     expect(() => loadConfig({ ...BASE, TRACKING_POLL_SECONDS: '-1' })).toThrowError(/TRACKING_POLL_SECONDS/);
+  });
+
+  it('parses the fastfreight flag', () => {
+    expect(loadConfig({ ...BASE, FASTFREIGHT_ENABLED: 'true' }).carriers.fastfreight.enabled).toBe(true);
+    expect(loadConfig({ ...BASE, FASTFREIGHT_ENABLED: '0' }).carriers.fastfreight.enabled).toBe(false);
   });
 });
 
