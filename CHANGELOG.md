@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.4.0
+- FastFreight adapter, behind `FASTFREIGHT_ENABLED`.
+
 ## 1.3.0
 - Authorization and carrier key headers are redacted in logs.
 
