@@ -122,7 +122,13 @@ export class SandboxCarrierAdapter implements CarrierAdapter {
   }
 
   async voidLabel(labelId: string): Promise<void> {
-    await this.call('DELETE', `/labels/${encodeURIComponent(labelId)}`);
+    try {
+      await this.call('DELETE', `/labels/${encodeURIComponent(labelId)}`);
+    } catch (err) {
+      // already gone at the carrier is as good as voided
+      if (err instanceof CarrierError && err.code === 'not_found') return;
+      throw err;
+    }
   }
 
   private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -137,7 +143,7 @@ export class SandboxCarrierAdapter implements CarrierAdapter {
     } catch (err) {
       if (err instanceof HttpError) {
         const detail = (err.body as { error?: { code?: string; message?: string } } | null)?.error;
-        const code = detail?.code ?? `http_${err.status}`;
+        const code = detail?.code ?? (err.status === 404 ? 'not_found' : `http_${err.status}`);
         const retryable = err.status >= 500 || err.status === 429;
         throw new CarrierError(`sandbox ${method} ${path} failed: ${detail?.message ?? `HTTP ${err.status}`}`, code, retryable);
       }
