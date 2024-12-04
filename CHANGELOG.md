@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.5.0
+- Voiding a label the carrier no longer knows counts as voided.
+
 ## 1.4.0
 - FastFreight adapter, behind `FASTFREIGHT_ENABLED`.
 
