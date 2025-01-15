@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM node:18-slim AS build
+FROM node:20-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -9,13 +9,13 @@ COPY scripts ./scripts
 COPY src ./src
 RUN npm run build
 
-FROM node:18-slim AS deps
+FROM node:20-slim AS deps
 WORKDIR /app
 ENV NODE_ENV=production
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
-FROM node:18-slim
+FROM node:20-slim
 LABEL org.opencontainers.image.source=https://github.com/parcelry/shipping
 LABEL org.opencontainers.image.title="parcelry shipping"
 ENV NODE_ENV=production
