@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.0
+- Runs on Node 20.
+- Dependency updates.
+
 ## 1.5.0
 - Voiding a label the carrier no longer knows counts as voided.
 
