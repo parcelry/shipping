@@ -61,6 +61,9 @@ export function mapMilestone(code: string): CarrierStatus {
 /**
  * FastFreight (pallet + parcel road network). Only wired up when
  * FASTFREIGHT_ENABLED is set.
+ *
+ * TODO(SHIP-188): labels come back as PDF only, we need their ZPL endpoint
+ * before this can go live for the warehouse printers.
  */
 export class FastFreightAdapter implements CarrierAdapter {
   readonly name = 'fastfreight';

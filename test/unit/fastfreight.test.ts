@@ -18,7 +18,9 @@ describe('carrier registry', () => {
   });
 });
 
-describe('FastFreightAdapter', () => {
+// The FastFreight test account was closed; these ran against their UAT
+// environment. Re-enable together with SHIP-188.
+describe.skip('FastFreightAdapter', () => {
   const adapter = new FastFreightAdapter({
     url: process.env.FASTFREIGHT_URL ?? 'https://uat.fastfreight.example/v2',
     apiKey: process.env.FASTFREIGHT_API_KEY ?? '',
