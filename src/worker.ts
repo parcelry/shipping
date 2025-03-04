@@ -8,6 +8,7 @@ import { connectBroker } from './events/broker';
 import { EventConsumer } from './events/consumer';
 import { buildHandlers } from './events/handlers';
 import { OutboxPublisher } from './events/outbox';
+import { cleanup } from './jobs/cleanup';
 import { retryLabels } from './jobs/labelRetry';
 import { JobRunner } from './jobs/runner';
 import { pollTracking } from './jobs/trackingPoller';
@@ -57,6 +58,7 @@ async function main(): Promise<void> {
     intervalMs: Math.max(1000, Math.floor((config.labelRetrySeconds * 1000) / 2)),
     run: async () => void (await retryLabels(repo, service, log)),
   });
+  jobs.add({ name: 'cleanup', intervalMs: 60 * 60 * 1000, run: () => cleanup(repo, log) });
 
   await consumer.start();
 

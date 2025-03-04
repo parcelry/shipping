@@ -334,4 +334,14 @@ export class ShipmentRepository implements ShipmentReader {
     if (ids.length === 0) return;
     await db.query('UPDATE outbox SET published_at = now() WHERE id = ANY($1::bigint[])', [ids]);
   }
+
+  async deletePublishedBefore(cutoff: Date): Promise<number> {
+    const res = await this.pool.query('DELETE FROM outbox WHERE published_at IS NOT NULL AND published_at < $1', [cutoff]);
+    return res.rowCount ?? 0;
+  }
+
+  async deleteProcessedBefore(cutoff: Date): Promise<number> {
+    const res = await this.pool.query('DELETE FROM processed_events WHERE processed_at < $1', [cutoff]);
+    return res.rowCount ?? 0;
+  }
 }
