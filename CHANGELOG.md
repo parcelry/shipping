@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.7.0
+- Hourly cleanup of published outbox rows and old processed event ids.
+
 ## 1.6.0
 - Runs on Node 20.
 - Dependency updates.
