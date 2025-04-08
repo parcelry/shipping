@@ -4,13 +4,14 @@ Shipping service of the Parcelry fulfilment platform. It turns confirmed orders
 into shipments: picks a carrier, buys the label, follows the parcel and tells
 the rest of the platform what happened.
 
-One image, three processes:
+One image, four processes:
 
 | process | command | port |
 |---|---|---|
 | API | `node dist/server.js` | 3000 |
 | worker (event consumer + jobs) | `node dist/worker.js` | – |
 | migrations | `node dist/migrate.js` | – |
+| carrier-sandbox | `node dist/sandbox/server.js` | 3900 |
 
 ## How a shipment moves
 
@@ -69,6 +70,16 @@ a service JWT with `aud: shipping`.
 | `TRACKING_POLL_SECONDS` | `10` | |
 | `LOG_LEVEL` | `info` | |
 
+carrier-sandbox:
+
+| variable | default | |
+|---|---|---|
+| `SANDBOX_PORT` | `3900` | |
+| `SANDBOX_API_KEY` | – | expected `X-Carrier-Key` |
+| `SANDBOX_PICKUP_SECONDS` | `15` | seconds after label purchase |
+| `SANDBOX_TRANSIT_SECONDS` | `45` | |
+| `SANDBOX_DELIVERY_SECONDS` | `120` | |
+
 ## Development
 
 ```sh
@@ -80,6 +91,7 @@ npm run build
 npm run migrate
 npm start                   # API
 npm run start:worker        # worker
+npm run start:sandbox       # carrier-sandbox
 ```
 
 ### Tests

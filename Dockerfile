@@ -25,7 +25,7 @@ COPY --from=build --chown=node:node /app/dist ./dist
 COPY --chown=node:node migrations ./migrations
 COPY --chown=node:node package.json ./
 USER node
-EXPOSE 3000
-# API by default; the worker and migrations use the same image:
-#   node dist/worker.js | node dist/migrate.js
+EXPOSE 3000 3900
+# API by default; the worker, migrations and carrier-sandbox use the same image:
+#   node dist/worker.js | node dist/migrate.js | node dist/sandbox/server.js
 CMD ["node", "dist/server.js"]

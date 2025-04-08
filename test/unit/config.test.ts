@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadConfig, originCountry } from '../../src/config';
+import { loadConfig, loadSandboxConfig, originCountry } from '../../src/config';
 
 const BASE = {
   DATABASE_URL: 'postgresql://shipping:shipping@localhost:5432/shipping',
@@ -38,6 +38,15 @@ describe('loadConfig', () => {
   it('parses the fastfreight flag', () => {
     expect(loadConfig({ ...BASE, FASTFREIGHT_ENABLED: 'true' }).carriers.fastfreight.enabled).toBe(true);
     expect(loadConfig({ ...BASE, FASTFREIGHT_ENABLED: '0' }).carriers.fastfreight.enabled).toBe(false);
+  });
+});
+
+describe('loadSandboxConfig', () => {
+  it('applies defaults', () => {
+    expect(loadSandboxConfig({})).toMatchObject({ port: 3900, pickupSeconds: 15, transitSeconds: 45, deliverySeconds: 120 });
+  });
+  it('rejects timelines that go backwards', () => {
+    expect(() => loadSandboxConfig({ SANDBOX_PICKUP_SECONDS: '60', SANDBOX_TRANSIT_SECONDS: '30' })).toThrowError();
   });
 });
 

@@ -21,6 +21,16 @@ export interface AppConfig {
   fallbackUnitWeightGrams: number;
 }
 
+export interface SandboxConfig {
+  logLevel: string;
+  port: number;
+  apiKey: string;
+  pickupSeconds: number;
+  transitSeconds: number;
+  deliverySeconds: number;
+  trackingUrlBase: string;
+}
+
 type Env = Record<string, string | undefined>;
 
 function str(env: Env, key: string, fallback?: string): string {
@@ -82,6 +92,24 @@ export function loadConfig(env: Env = process.env): AppConfig {
     outboxPollMs: int(env, 'OUTBOX_POLL_MS', 1000),
     defaultOriginCountry: str(env, 'DEFAULT_ORIGIN_COUNTRY', 'NL'),
     fallbackUnitWeightGrams: 500,
+  };
+}
+
+export function loadSandboxConfig(env: Env = process.env): SandboxConfig {
+  const pickupSeconds = int(env, 'SANDBOX_PICKUP_SECONDS', 15);
+  const transitSeconds = int(env, 'SANDBOX_TRANSIT_SECONDS', 45);
+  const deliverySeconds = int(env, 'SANDBOX_DELIVERY_SECONDS', 120);
+  if (!(pickupSeconds <= transitSeconds && transitSeconds <= deliverySeconds)) {
+    throw new Error('SANDBOX_PICKUP_SECONDS <= SANDBOX_TRANSIT_SECONDS <= SANDBOX_DELIVERY_SECONDS must hold');
+  }
+  return {
+    logLevel: str(env, 'LOG_LEVEL', 'info'),
+    port: int(env, 'SANDBOX_PORT', 3900),
+    apiKey: str(env, 'SANDBOX_API_KEY', ''),
+    pickupSeconds,
+    transitSeconds,
+    deliverySeconds,
+    trackingUrlBase: trimSlash(str(env, 'SANDBOX_TRACKING_URL_BASE', 'http://carrier-sandbox:3900/track')),
   };
 }
 

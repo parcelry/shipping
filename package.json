@@ -15,6 +15,7 @@
     "test:watch": "vitest",
     "start": "node dist/server.js",
     "start:worker": "node dist/worker.js",
+    "start:sandbox": "node dist/sandbox/server.js",
     "migrate": "node dist/migrate.js"
   },
   "dependencies": {
