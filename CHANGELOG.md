@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.8.0
+- carrier-sandbox lives in this repository and ships in the same image (`node dist/sandbox/server.js`).
+
 ## 1.7.0
 - Hourly cleanup of published outbox rows and old processed event ids.
 
