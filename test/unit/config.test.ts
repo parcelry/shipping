@@ -26,8 +26,15 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ ...BASE, SERVICE_AUTH_SECRET: undefined })).toThrowError(/SERVICE_AUTH_SECRET/);
   });
 
-  it('reads the carrier api url, trimming trailing slashes', () => {
-    expect(loadConfig({ ...BASE, CARRIER_API_URL: 'http://sandbox:3900/' }).carriers.sandbox.url).toBe('http://sandbox:3900');
+  it('reads the carrier sandbox url, trimming trailing slashes', () => {
+    expect(loadConfig({ ...BASE, CARRIER_SANDBOX_URL: 'http://sandbox:3900/' }).carriers.sandbox.url).toBe('http://sandbox:3900');
+  });
+
+  it('still honours CARRIER_API_URL when the new name is not set', () => {
+    expect(loadConfig({ ...BASE, CARRIER_API_URL: 'http://old:3900' }).carriers.sandbox.url).toBe('http://old:3900');
+    expect(
+      loadConfig({ ...BASE, CARRIER_API_URL: 'http://old:3900', CARRIER_SANDBOX_URL: 'http://new:3900' }).carriers.sandbox.url,
+    ).toBe('http://new:3900');
   });
 
   it('rejects junk numbers', () => {

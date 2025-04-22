@@ -61,7 +61,8 @@ function trimSlash(url: string): string {
 }
 
 export function loadConfig(env: Env = process.env): AppConfig {
-  const sandboxUrl = env.CARRIER_API_URL || 'http://carrier-sandbox:3900';
+  // CARRIER_API_URL is the pre-1.9 name, some environments still set it.
+  const sandboxUrl = env.CARRIER_SANDBOX_URL || env.CARRIER_API_URL || 'http://carrier-sandbox:3900';
 
   return {
     serviceName: 'shipping',
