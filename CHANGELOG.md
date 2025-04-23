@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.9.0
+- `CARRIER_SANDBOX_URL` replaces `CARRIER_API_URL`.
+
 ## 1.8.0
 - carrier-sandbox lives in this repository and ships in the same image (`node dist/sandbox/server.js`).
 
