@@ -13,6 +13,7 @@ interface LabelMemo {
 export interface SandboxDeps {
   config: SandboxConfig;
   now?: () => Date;
+  random?: () => number;
   logger?: boolean | object;
 }
 
@@ -33,6 +34,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
 export function buildSandboxApp(deps: SandboxDeps): FastifyInstance {
   const { config } = deps;
   const now = deps.now ?? (() => new Date());
+  const random = deps.random ?? Math.random;
   const app = Fastify({ logger: deps.logger ?? false });
   const memo = new Map<string, LabelMemo>();
 
@@ -47,6 +49,16 @@ export function buildSandboxApp(deps: SandboxDeps): FastifyInstance {
 
   app.get('/healthz', async () => ({ status: 'ok' }));
   app.get('/readyz', async () => ({ status: 'ok' }));
+
+  // Human-readable tracking page target of tracking_url; no key needed.
+  app.get<{ Params: { trackingNumber: string } }>('/track/:trackingNumber', async (request, reply) => {
+    const decoded = decodeTrackingNumber(request.params.trackingNumber);
+    if (!decoded) return reply.status(404).type('text/plain').send('Unknown tracking number\n');
+    const m = memo.get(request.params.trackingNumber.toUpperCase());
+    const events = timelineAt(decoded.purchasedAt, now(), config, { destination: m?.destination, voidedAt: m?.voidedAt });
+    const lines = events.map((e) => `${e.occurred_at}  ${e.description}${e.location ? ` (${e.location})` : ''}`);
+    return reply.type('text/plain').send([`${decoded.carrier} ${request.params.trackingNumber.toUpperCase()}`, ...lines, ''].join('\n'));
+  });
 
   app.register(async (api) => {
     api.addHook('onRequest', async (request, reply) => {
@@ -90,6 +102,9 @@ export function buildSandboxApp(deps: SandboxDeps): FastifyInstance {
       const weight = Number(body.weight_grams);
       if (!Number.isFinite(weight) || weight <= 0) {
         return reply.status(422).send(err('invalid_request', 'weight_grams must be a positive number'));
+      }
+      if (config.labelFailureRate > 0 && random() < config.labelFailureRate) {
+        return reply.status(503).send(err('carrier_unavailable', 'label service temporarily unavailable'));
       }
 
       const purchasedAt = now();

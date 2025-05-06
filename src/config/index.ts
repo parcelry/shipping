@@ -28,6 +28,7 @@ export interface SandboxConfig {
   pickupSeconds: number;
   transitSeconds: number;
   deliverySeconds: number;
+  labelFailureRate: number;
   trackingUrlBase: string;
 }
 
@@ -110,6 +111,7 @@ export function loadSandboxConfig(env: Env = process.env): SandboxConfig {
     pickupSeconds,
     transitSeconds,
     deliverySeconds,
+    labelFailureRate: Math.min(1, Number(env.SANDBOX_LABEL_FAILURE_RATE || 0) || 0),
     trackingUrlBase: trimSlash(str(env, 'SANDBOX_TRACKING_URL_BASE', 'http://carrier-sandbox:3900/track')),
   };
 }

@@ -12,6 +12,7 @@ const config: SandboxConfig = {
   pickupSeconds: 15,
   transitSeconds: 45,
   deliverySeconds: 120,
+  labelFailureRate: 0,
   trackingUrlBase: 'http://carrier-sandbox:3900/track',
 };
 
@@ -23,8 +24,8 @@ describe('carrier-sandbox', () => {
   const advance = (seconds: number) => {
     clock = new Date(clock.getTime() + seconds * 1000);
   };
-  const build = (overrides: Partial<SandboxConfig> = {}) =>
-    buildSandboxApp({ config: { ...config, ...overrides }, now: () => clock });
+  const build = (overrides: Partial<SandboxConfig> = {}, random?: () => number) =>
+    buildSandboxApp({ config: { ...config, ...overrides }, now: () => clock, random });
 
   beforeEach(() => {
     clock = new Date('2026-09-14T08:00:00Z');
@@ -123,6 +124,18 @@ describe('carrier-sandbox', () => {
     expect(bad.json().error.code).toBe('invalid_address');
   });
 
+  it('can be told to fail label purchases', async () => {
+    await app.close();
+    app = build({ labelFailureRate: 1 }, () => 0.5);
+    const res = await app.inject({
+      method: 'POST',
+      url: '/labels',
+      headers,
+      payload: { carrier: 'velo', service: 'economy', ship_to: address(), weight_grams: 100 },
+    });
+    expect(res.statusCode).toBe(503);
+  });
+
   it('walks a parcel through its lifecycle', async () => {
     const { tracking_number: tn } = await buyLabel();
     const status = async () => (await app.inject({ method: 'GET', url: `/tracking/${tn}`, headers })).json();
@@ -177,6 +190,15 @@ describe('carrier-sandbox', () => {
     expect(res.json().error.code).toBe('already_picked_up');
     const missing = await app.inject({ method: 'DELETE', url: '/labels/lbl_nope', headers });
     expect(missing.statusCode).toBe(404);
+  });
+
+  it('serves a plain tracking page', async () => {
+    const { tracking_number: tn } = await buyLabel();
+    advance(20);
+    const res = await app.inject({ method: 'GET', url: `/track/${tn}` });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-type']).toContain('text/plain');
+    expect(res.body).toContain('Picked up by carrier');
   });
 });
 
