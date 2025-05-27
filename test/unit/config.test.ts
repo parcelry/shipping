@@ -11,7 +11,7 @@ describe('loadConfig', () => {
   it('applies defaults', () => {
     const cfg = loadConfig(BASE);
     expect(cfg.port).toBe(3000);
-    expect(cfg.trackingPollSeconds).toBe(10);
+    expect(cfg.trackingPollSeconds).toBe(5);
     expect(cfg.coreApiUrl).toBe('http://core-api:8000');
     expect(cfg.inventoryUrl).toBe('http://inventory:8080');
     expect(cfg.carriers.sandbox.url).toBe('http://carrier-sandbox:3900');
