@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.0
+- carrier-sandbox: `SANDBOX_LABEL_FAILURE_RATE` and a plain-text tracking page.
+- Tracking is polled every 5 seconds by default.
+
 ## 1.9.0
 - `CARRIER_SANDBOX_URL` replaces `CARRIER_API_URL`.
 
