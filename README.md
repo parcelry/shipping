@@ -67,7 +67,7 @@ a service JWT with `aud: shipping`.
 | `CARRIER_API_URL` | `http://carrier-sandbox:3900` | carrier API base URL |
 | `CARRIER_SANDBOX_API_KEY` | – | sent as `X-Carrier-Key` |
 | `PORT` | `3000` | API port |
-| `TRACKING_POLL_SECONDS` | `5` | |
+| `TRACKING_POLL_SECONDS` | `10` | |
 | `LOG_LEVEL` | `info` | |
 
 carrier-sandbox:

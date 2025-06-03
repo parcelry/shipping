@@ -88,7 +88,7 @@ export function loadConfig(env: Env = process.env): AppConfig {
         accountNumber: str(env, 'FASTFREIGHT_ACCOUNT', ''),
       },
     },
-    trackingPollSeconds: int(env, 'TRACKING_POLL_SECONDS', 5),
+    trackingPollSeconds: int(env, 'TRACKING_POLL_SECONDS', 10),
     labelRetrySeconds: 30,
     labelMaxAttempts: 5,
     outboxPollMs: int(env, 'OUTBOX_POLL_MS', 1000),
