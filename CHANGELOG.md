@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.11.0
+- Tracking poll interval is back to 10 seconds by default.
+
 ## 1.10.0
 - carrier-sandbox: `SANDBOX_LABEL_FAILURE_RATE` and a plain-text tracking page.
 - Tracking is polled every 5 seconds by default.
