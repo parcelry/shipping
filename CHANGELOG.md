@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.12.0
+- Integration tests cover the whole shipment workflow.
+
 ## 1.11.0
 - Tracking poll interval is back to 10 seconds by default.
 
