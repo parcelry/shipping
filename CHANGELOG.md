@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.13.0
+- Dependency and CI action updates.
+
 ## 1.12.0
 - Integration tests cover the whole shipment workflow.
 
