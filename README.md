@@ -68,6 +68,7 @@ a service JWT with `aud: shipping`.
 | `CARRIER_SANDBOX_API_KEY` | – | sent as `X-Carrier-Key` |
 | `PORT` | `3000` | API port |
 | `TRACKING_POLL_SECONDS` | `10` | |
+| `LABEL_RETRY_SECONDS` | `30` | backoff unit for failed label purchases |
 | `LOG_LEVEL` | `info` | |
 
 carrier-sandbox:

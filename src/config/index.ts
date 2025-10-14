@@ -89,7 +89,7 @@ export function loadConfig(env: Env = process.env): AppConfig {
       },
     },
     trackingPollSeconds: int(env, 'TRACKING_POLL_SECONDS', 10),
-    labelRetrySeconds: 30,
+    labelRetrySeconds: int(env, 'LABEL_RETRY_SECONDS', 30),
     labelMaxAttempts: 5,
     outboxPollMs: int(env, 'OUTBOX_POLL_MS', 1000),
     defaultOriginCountry: str(env, 'DEFAULT_ORIGIN_COUNTRY', 'NL'),
