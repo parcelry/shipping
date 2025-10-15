@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.14.0
+- `LABEL_RETRY_SECONDS` sets the backoff for failed label purchases.
+
 ## 1.13.0
 - Dependency and CI action updates.
 
