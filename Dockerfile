@@ -24,7 +24,7 @@ COPY --from=deps --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --chown=node:node migrations ./migrations
 COPY --chown=node:node package.json ./
-USER node
+USER 1000:1000
 EXPOSE 3000 3900
 # API by default; the worker, migrations and carrier-sandbox use the same image:
 #   node dist/worker.js | node dist/migrate.js | node dist/sandbox/server.js
