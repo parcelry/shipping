@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.15.0
+- The image runs as a numeric non-root user.
+
 ## 1.14.0
 - `LABEL_RETRY_SECONDS` sets the backoff for failed label purchases.
 
