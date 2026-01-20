@@ -9,7 +9,7 @@ One image, four processes:
 | process | command | port |
 |---|---|---|
 | API | `node dist/server.js` | 3000 |
-| worker (event consumer + jobs) | `node dist/worker.js` | – |
+| worker (event consumer + jobs) | `node dist/worker.js` | 3001 (probes only) |
 | migrations | `node dist/migrate.js` | – |
 | carrier-sandbox | `node dist/sandbox/server.js` | 3900 |
 

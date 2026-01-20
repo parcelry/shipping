@@ -2,6 +2,7 @@ export interface AppConfig {
   serviceName: 'shipping';
   logLevel: string;
   port: number;
+  workerHealthPort: number;
   databaseUrl: string;
   amqpUrl: string;
   jwtSecret: string;
@@ -69,6 +70,7 @@ export function loadConfig(env: Env = process.env): AppConfig {
     serviceName: 'shipping',
     logLevel: str(env, 'LOG_LEVEL', 'info'),
     port: int(env, 'PORT', 3000),
+    workerHealthPort: int(env, 'WORKER_HEALTH_PORT', 3001),
     databaseUrl: str(env, 'DATABASE_URL'),
     amqpUrl: str(env, 'AMQP_URL', 'amqp://guest:guest@localhost:5672/'),
     jwtSecret: str(env, 'JWT_SECRET'),

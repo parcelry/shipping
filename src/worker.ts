@@ -1,3 +1,4 @@
+import http from 'http';
 import { buildCarrierRegistry } from './carriers/registry';
 import { CoreApiClient } from './clients/coreApi';
 import { InventoryClient } from './clients/inventory';
@@ -62,6 +63,27 @@ async function main(): Promise<void> {
 
   await consumer.start();
 
+  // Probe endpoint; the worker serves no other HTTP.
+  const health = http.createServer((req, res) => {
+    const send = (status: number, body: unknown) => {
+      res.writeHead(status, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(body));
+    };
+    if (req.url === '/healthz') return send(200, { status: 'ok' });
+    if (req.url === '/readyz') {
+      if (!broker.isOpen()) return send(503, { error: { code: 'not_ready', message: 'broker connection closed' } });
+      repo.ping().then(
+        () => send(200, { status: 'ok' }),
+        (err) => send(503, { error: { code: 'not_ready', message: (err as Error).message } }),
+      );
+      return undefined;
+    }
+    return send(404, { error: { code: 'not_found', message: 'not found' } });
+  });
+  if (config.workerHealthPort > 0) {
+    health.listen(config.workerHealthPort, '0.0.0.0');
+  }
+
   const shutdown = async (signal: string) => {
     if (shuttingDown) return;
     shuttingDown = true;
@@ -72,6 +94,7 @@ async function main(): Promise<void> {
     }, 20_000);
     force.unref();
     try {
+      health.close();
       await consumer.stop();
       await jobs.stop();
       // flush whatever the last handlers wrote
