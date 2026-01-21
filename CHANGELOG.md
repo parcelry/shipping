@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.16.0
+- The worker serves `/healthz` and `/readyz` on `WORKER_HEALTH_PORT` (3001).
+
 ## 1.15.0
 - The image runs as a numeric non-root user.
 
