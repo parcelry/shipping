@@ -78,6 +78,9 @@ export function buildSandboxApp(deps: SandboxDeps): FastifyInstance {
       if (!Number.isFinite(weight) || weight <= 0) {
         return reply.status(422).send(err('invalid_request', 'weight_grams must be a positive number'));
       }
+      if (weight > 30_000) {
+        return reply.status(422).send(err('overweight', 'parcels over 30 kg are not accepted'));
+      }
       const rates = quoteRates({
         from_country: typeof body.from_country === 'string' && body.from_country ? body.from_country : body.to_country,
         to_country: body.to_country,

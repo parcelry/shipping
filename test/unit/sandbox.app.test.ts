@@ -94,6 +94,8 @@ describe('carrier-sandbox', () => {
   it('validates rate requests', async () => {
     const res = await app.inject({ method: 'POST', url: '/rates', headers, payload: { to_country: 'NL', weight_grams: 0 } });
     expect(res.statusCode).toBe(422);
+    const heavy = await app.inject({ method: 'POST', url: '/rates', headers, payload: { to_country: 'NL', weight_grams: 31_000 } });
+    expect(heavy.json().error.code).toBe('overweight');
   });
 
   it('sells a label with a ZPL document', async () => {
