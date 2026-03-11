@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.17.0
+- carrier-sandbox rejects parcels over 30 kg.
+
 ## 1.16.0
 - The worker serves `/healthz` and `/readyz` on `WORKER_HEALTH_PORT` (3001).
 
