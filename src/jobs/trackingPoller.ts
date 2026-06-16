@@ -5,7 +5,11 @@ import { ShipmentService } from '../shipments/service';
 
 const BATCH = 200;
 
-/** Asks the carrier where every shipment that waits for pickup or is on the road is. */
+/**
+ * Asks the carrier where every open shipment is. Runs for `label_created`
+ * shipments as well: the carrier can scan a parcel before inventory has
+ * committed the reservation, and that scan must not be lost.
+ */
 export async function pollTracking(
   repo: ShipmentRepository,
   carriers: CarrierRegistry,

@@ -67,6 +67,8 @@ export interface Shipment {
   labelAttempts: number;
   lastError: string | null;
   nextAttemptAt: Date | null;
+  reservationCommittedAt: Date | null;
+  carrierStatus: CarrierStatus | null;
   correlationId: string | null;
   createdAt: Date;
   updatedAt: Date;

@@ -424,6 +424,36 @@ describe.skipIf(!TEST_DATABASE_URL)('shipment workflow', () => {
       expect((await repo.getShipment(s.id))?.status).toBe('ready_for_pickup');
     });
 
+    it('still ships when the carrier picked up before the commit arrived', async () => {
+      const { shipment: s } = await createShipment();
+
+      advanceClock(20); // carrier already has it
+      await poll();
+      const waiting = await repo.getShipment(s.id);
+      expect(waiting).toMatchObject({ status: 'label_created', carrierStatus: 'picked_up' });
+      expect(await outboxTypes()).toEqual(['shipment.created']);
+
+      await service.handleReservationCommitted(committedEvent(s));
+      const after = await repo.getShipment(s.id);
+      expect(after?.status).toBe('shipped');
+      expect(after?.shippedAt?.toISOString()).toBe('2026-09-14T08:00:15.000Z');
+      expect(await outboxTypes()).toEqual(['shipment.created', 'shipment.shipped']);
+
+      await poll();
+      expect(await outboxTypes()).toEqual(['shipment.created', 'shipment.shipped']);
+    });
+
+    it('catches up when the commit arrives after delivery', async () => {
+      const { shipment: s } = await createShipment();
+      advanceClock(300);
+      await poll();
+      expect((await repo.getShipment(s.id))?.status).toBe('label_created');
+
+      await service.handleReservationCommitted(committedEvent(s));
+      expect((await repo.getShipment(s.id))?.status).toBe('delivered');
+      expect(await outboxTypes()).toEqual(['shipment.created', 'shipment.shipped', 'shipment.delivered']);
+    });
+
     it('ships on the next poll when the commit arrives between polls', async () => {
       const { shipment: s } = await createShipment();
       await service.handleReservationCommitted(committedEvent(s));
@@ -431,6 +461,19 @@ describe.skipIf(!TEST_DATABASE_URL)('shipment workflow', () => {
       await poll();
       expect((await repo.getShipment(s.id))?.status).toBe('in_transit');
       expect(await outboxTypes()).toEqual(['shipment.created', 'shipment.shipped']);
+    });
+
+    it('remembers a commit that arrives while the label is still being retried', async () => {
+      failLabels = true;
+      const { shipment: s } = await createShipment();
+      expect(s.status).toBe('pending');
+
+      await service.handleReservationCommitted(committedEvent(s));
+      expect((await repo.getShipment(s.id))?.status).toBe('pending');
+
+      failLabels = false;
+      await retryLabels(repo, service, log);
+      expect((await repo.getShipment(s.id))?.status).toBe('ready_for_pickup');
     });
 
     it('asks for redelivery when the shipment does not exist yet', async () => {

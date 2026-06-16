@@ -9,7 +9,7 @@ import { Db, ShipmentRepository } from '../db/repository';
 import { Envelope, newEnvelope } from '../events/envelope';
 import { isZpl, renderLabel } from '../legacy/zpl';
 import { Logger, errInfo } from '../logger';
-import { Address, CarrierStatus, OrderLine, ServiceLevel, Shipment, isServiceLevel } from '../types';
+import { Address, OrderLine, ServiceLevel, Shipment, isServiceLevel } from '../types';
 import { canVoid, planTransitions } from './stateMachine';
 import { parcelWeightGrams } from './weight';
 
@@ -281,6 +281,8 @@ export class ShipmentService {
           current.correlationId,
         ),
       );
+      // reservation.committed may have overtaken us
+      await this.advance(db, current.id);
       return true;
     });
 
@@ -352,8 +354,9 @@ export class ShipmentService {
         );
       }
       if (!(await this.repo.markProcessed(env.id, env.type, db))) return;
-      const moved = await this.repo.setStatus(db, shipment.id, 'label_created', 'ready_for_pickup');
-      this.log.info({ shipmentId: shipment.id, from: shipment.status, moved }, 'reservation committed');
+      await this.repo.setReservationCommitted(db, shipment.id, data.reservation_id ?? null);
+      const steps = await this.advance(db, shipment.id);
+      this.log.info({ shipmentId: shipment.id, from: shipment.status, steps }, 'reservation committed');
     });
   }
 
@@ -430,7 +433,10 @@ export class ShipmentService {
         if (Number.isNaN(ev.occurredAt.getTime())) continue;
         await this.repo.addTrackingEvent(db, current.id, ev);
       }
-      return this.advance(db, current.id, tracking.status);
+      if (tracking.status !== 'unknown') {
+        await this.repo.setCarrierStatus(db, current.id, tracking.status);
+      }
+      return this.advance(db, current.id);
     });
   }
 
@@ -439,13 +445,13 @@ export class ShipmentService {
    * transaction that holds the row lock; events go to the outbox in the same
    * transaction so each is published exactly once.
    */
-  private async advance(db: Db, shipmentId: string, carrierStatus: CarrierStatus): Promise<string[]> {
+  private async advance(db: Db, shipmentId: string): Promise<string[]> {
     const s = await this.repo.getShipment(shipmentId, db);
     if (!s) return [];
     const steps = planTransitions({
       status: s.status,
-      reservationCommitted: s.status !== 'label_created',
-      carrierStatus,
+      reservationCommitted: s.reservationCommittedAt !== null,
+      carrierStatus: s.carrierStatus,
     });
     if (steps.length === 0) return [];
 

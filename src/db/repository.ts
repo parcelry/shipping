@@ -1,6 +1,6 @@
 import { Pool, PoolClient } from 'pg';
 import { Envelope } from '../events/envelope';
-import { Address, Label, OrderLine, ServiceLevel, Shipment, ShipmentStatus, TrackingEvent } from '../types';
+import { Address, CarrierStatus, Label, OrderLine, ServiceLevel, Shipment, ShipmentStatus, TrackingEvent } from '../types';
 
 export type Db = Pool | PoolClient;
 
@@ -57,7 +57,7 @@ const SHIPMENT_COLUMNS = `
   id, order_id, order_number, customer_id, reservation_id, warehouse_code, status, service_level,
   carrier, service, tracking_number, tracking_url, carrier_label_id, cost_cents,
   currency, weight_grams, ship_to, lines, label_attempts, last_error, next_attempt_at,
-  correlation_id, created_at, updated_at, shipped_at,
+  reservation_committed_at, carrier_status, correlation_id, created_at, updated_at, shipped_at,
   delivered_at, voided_at`;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -84,6 +84,8 @@ function mapShipment(row: any): Shipment {
     labelAttempts: row.label_attempts,
     lastError: row.last_error,
     nextAttemptAt: row.next_attempt_at,
+    reservationCommittedAt: row.reservation_committed_at,
+    carrierStatus: row.carrier_status,
     correlationId: row.correlation_id,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -213,7 +215,8 @@ export class ShipmentRepository implements ShipmentReader {
     const res = await db.query(
       `UPDATE shipments
           SET status = 'label_created', carrier = $2, service = $3, tracking_number = $4, tracking_url = $5,
-              carrier_label_id = $6, cost_cents = $7, currency = $8, last_error = NULL, next_attempt_at = NULL, updated_at = now()
+              carrier_label_id = $6, cost_cents = $7, currency = $8, last_error = NULL, next_attempt_at = NULL,
+              carrier_status = 'label_created', updated_at = now()
         WHERE id = $1 AND status = 'pending'`,
       [id, label.carrier, label.service, label.trackingNumber, label.trackingUrl, label.carrierLabelId, label.costCents, label.currency],
     );
@@ -231,6 +234,24 @@ export class ShipmentRepository implements ShipmentReader {
       params,
     );
     return res.rowCount === 1;
+  }
+
+  async setReservationCommitted(db: Db, id: string, reservationId: string | null): Promise<void> {
+    await db.query(
+      `UPDATE shipments
+          SET reservation_committed_at = COALESCE(reservation_committed_at, now()),
+              reservation_id = COALESCE(reservation_id, $2),
+              updated_at = now()
+        WHERE id = $1`,
+      [id, reservationId],
+    );
+  }
+
+  async setCarrierStatus(db: Db, id: string, status: CarrierStatus): Promise<void> {
+    await db.query(
+      'UPDATE shipments SET carrier_status = $2, updated_at = now() WHERE id = $1 AND carrier_status IS DISTINCT FROM $2',
+      [id, status],
+    );
   }
 
   async recordLabelFailure(db: Db, id: string, attempts: number, lastError: string, nextAttemptAt: Date | null): Promise<void> {
@@ -256,7 +277,7 @@ export class ShipmentRepository implements ShipmentReader {
   async listTrackable(limit: number): Promise<Shipment[]> {
     const res = await this.pool.query(
       `SELECT ${SHIPMENT_COLUMNS} FROM shipments
-        WHERE status IN ('ready_for_pickup', 'shipped', 'in_transit')
+        WHERE status IN ('label_created', 'ready_for_pickup', 'shipped', 'in_transit')
           AND tracking_number IS NOT NULL
         ORDER BY updated_at
         LIMIT $1`,

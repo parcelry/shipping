@@ -48,6 +48,8 @@ export function shipment(overrides: Partial<Shipment> = {}): Shipment {
     labelAttempts: 0,
     lastError: null,
     nextAttemptAt: null,
+    reservationCommittedAt: null,
+    carrierStatus: 'label_created',
     correlationId: null,
     createdAt: now,
     updatedAt: now,
