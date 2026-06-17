@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.18.0
+- Shipment status is derived from the carrier status and the reservation commit, whichever arrives first. A parcel the carrier scanned before `reservation.committed` arrived no longer stays in `label_created`.
+
 ## 1.17.0
 - carrier-sandbox rejects parcels over 30 kg.
 
