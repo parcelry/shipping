@@ -43,8 +43,17 @@ export async function connectBroker(url: string, onLost: (err?: Error) => void):
 
   const channel = await connection.createChannel();
   const publisher = await connection.createConfirmChannel();
-  channel.on('error', () => undefined);
-  publisher.on('error', () => undefined);
+  // A channel-level error (e.g. PRECONDITION_FAILED) closes only that channel.
+  // Without it we would sit there connected but deaf, so treat it like a lost
+  // connection.
+  for (const ch of [channel, publisher]) {
+    ch.on('error', () => undefined);
+    ch.on('close', () => {
+      if (closing || !open) return;
+      open = false;
+      onLost(new Error('broker channel closed'));
+    });
+  }
   await assertTopology(channel);
 
   return {
