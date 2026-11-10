@@ -27,6 +27,23 @@ describe('selectRate', () => {
     expect(selectRate(slow, { serviceLevel: 'express' })).toMatchObject({ carrier: 'velo' });
   });
 
+  it('honours the preferred carrier even when it is more expensive', () => {
+    expect(selectRate(RATES, { serviceLevel: 'standard', preferredCarrier: 'northwind' })).toMatchObject({
+      carrier: 'northwind',
+      service: 'ground',
+    });
+    expect(selectRate(RATES, { serviceLevel: 'express', preferredCarrier: 'Northwind' })).toMatchObject({
+      carrier: 'northwind',
+      service: 'express',
+    });
+  });
+
+  it('falls back to the cheapest when the preferred carrier has no eligible rate', () => {
+    const rates = [rate('northwind', 'ground', 895, 4), rate('velo', 'priority', 1590, 1)];
+    expect(selectRate(rates, { serviceLevel: 'express', preferredCarrier: 'northwind' })).toMatchObject({ carrier: 'velo' });
+    expect(selectRate(RATES, { serviceLevel: 'standard', preferredCarrier: 'acme' })).toMatchObject({ carrier: 'velo' });
+  });
+
   it('breaks price ties on transit time, then carrier name', () => {
     const tie = [rate('velo', 'economy', 800, 5), rate('northwind', 'ground', 800, 3), rate('aardvark', 'slow', 800, 5)];
     expect(selectRate(tie, { serviceLevel: 'standard' })).toMatchObject({ carrier: 'northwind' });

@@ -159,6 +159,7 @@ export class ShipmentService {
         reservationId: data.reservation_id ?? order?.reservation_id ?? null,
         warehouseCode: data.warehouse_code ?? order?.warehouse_code ?? null,
         serviceLevel,
+        preferredCarrier: order?.customer?.shipping_prefs?.preferred_carrier ?? null,
         weightGrams,
         shipTo: normaliseAddress(shipToRaw),
         lines: lines.map((l) => ({ sku: l.sku, quantity: Number(l.quantity) })),
@@ -209,7 +210,10 @@ export class ShipmentService {
         weightGrams: shipment.weightGrams,
         serviceLevel: shipment.serviceLevel,
       });
-      const selected = selectRate(rates, { serviceLevel: shipment.serviceLevel });
+      const selected = selectRate(rates, {
+        serviceLevel: shipment.serviceLevel,
+        preferredCarrier: shipment.preferredCarrier,
+      });
       if (!selected) throw new CarrierError('no carrier offers a rate for this shipment', 'no_rates');
       rate = selected;
       const adapter = adapterFor(rate);

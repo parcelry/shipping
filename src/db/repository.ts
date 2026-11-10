@@ -12,6 +12,7 @@ export interface NewShipment {
   reservationId: string | null;
   warehouseCode: string | null;
   serviceLevel: ServiceLevel;
+  preferredCarrier: string | null;
   weightGrams: number;
   shipTo: Address;
   lines: OrderLine[];
@@ -55,7 +56,7 @@ export interface ShipmentReader {
 
 const SHIPMENT_COLUMNS = `
   id, order_id, order_number, customer_id, reservation_id, warehouse_code, status, service_level,
-  carrier, service, tracking_number, tracking_url, carrier_label_id, cost_cents,
+  preferred_carrier, carrier, service, tracking_number, tracking_url, carrier_label_id, cost_cents,
   currency, weight_grams, ship_to, lines, label_attempts, last_error, next_attempt_at,
   reservation_committed_at, carrier_status, correlation_id, created_at, updated_at, shipped_at,
   delivered_at, voided_at`;
@@ -71,6 +72,7 @@ function mapShipment(row: any): Shipment {
     warehouseCode: row.warehouse_code,
     status: row.status,
     serviceLevel: row.service_level,
+    preferredCarrier: row.preferred_carrier,
     carrier: row.carrier,
     service: row.service,
     trackingNumber: row.tracking_number,
@@ -140,8 +142,8 @@ export class ShipmentRepository implements ShipmentReader {
     const res = await db.query(
       `INSERT INTO shipments (
          id, order_id, order_number, customer_id, reservation_id, warehouse_code, status, service_level,
-         weight_grams, ship_to, lines, correlation_id, next_attempt_at)
-       VALUES ($1, $2, $3, $4, $5, $6, 'pending', $7, $8, $9, $10, $11, $12)
+         preferred_carrier, weight_grams, ship_to, lines, correlation_id, next_attempt_at)
+       VALUES ($1, $2, $3, $4, $5, $6, 'pending', $7, $8, $9, $10, $11, $12, $13)
        ON CONFLICT (order_id) DO NOTHING
        RETURNING ${SHIPMENT_COLUMNS}`,
       [
@@ -152,6 +154,7 @@ export class ShipmentRepository implements ShipmentReader {
         s.reservationId,
         s.warehouseCode,
         s.serviceLevel,
+        s.preferredCarrier,
         s.weightGrams,
         JSON.stringify(s.shipTo),
         JSON.stringify(s.lines),

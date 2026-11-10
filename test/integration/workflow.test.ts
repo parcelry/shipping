@@ -231,6 +231,15 @@ describe.skipIf(!TEST_DATABASE_URL)('shipment workflow', () => {
       expect(s.weightGrams).toBe(360);
     });
 
+    it("honours the customer's preferred carrier", async () => {
+      const { shipment: s } = await createShipment(
+        {},
+        { customer: { shipping_prefs: { preferred_carrier: 'northwind', default_service_level: 'standard' } } },
+      );
+      expect(s.preferredCarrier).toBe('northwind');
+      expect(s).toMatchObject({ carrier: 'northwind', service: 'ground', costCents: 895 });
+    });
+
     it('buys an express service for express orders', async () => {
       const { shipment: s } = await createShipment({ service_level: 'express' });
       expect(s).toMatchObject({ serviceLevel: 'express', carrier: 'velo', service: 'priority' });
@@ -241,7 +250,7 @@ describe.skipIf(!TEST_DATABASE_URL)('shipment workflow', () => {
       const env = confirmedEvent();
       await service.handleOrderConfirmed(env);
       const s = await repo.getByOrderId((env.data as { order_id: string }).order_id);
-      expect(s).toMatchObject({ status: 'label_created', orderNumber: 'PO-000042' });
+      expect(s).toMatchObject({ status: 'label_created', orderNumber: 'PO-000042', preferredCarrier: null });
       expect(s?.shipTo.city).toBe('Berlin');
     });
 

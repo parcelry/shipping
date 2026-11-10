@@ -54,6 +54,7 @@ export interface Shipment {
   warehouseCode: string | null;
   status: ShipmentStatus;
   serviceLevel: ServiceLevel;
+  preferredCarrier: string | null;
   carrier: string | null;
   service: string | null;
   trackingNumber: string | null;

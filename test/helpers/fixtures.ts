@@ -35,6 +35,7 @@ export function shipment(overrides: Partial<Shipment> = {}): Shipment {
     warehouseCode: 'AMS1',
     status: 'label_created',
     serviceLevel: 'standard',
+    preferredCarrier: null,
     carrier: 'northwind',
     service: 'ground',
     trackingNumber: 'NW0SQ3K7P9F3A1CK',
