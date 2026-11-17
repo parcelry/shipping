@@ -1,8 +1,9 @@
 import Fastify, { FastifyInstance } from 'fastify';
-import { Rate } from '../carriers/types';
+import { CarrierInfo, Rate } from '../carriers/types';
 import { ShipmentReader } from '../db/repository';
 import { ServiceLevel, Shipment } from '../types';
 import { installErrorHandlers } from './errors';
+import { carrierRoutes } from './routes/carriers';
 import { healthRoutes } from './routes/health';
 import { internalRoutes } from './routes/internal';
 import { shipmentRoutes } from './routes/shipments';
@@ -19,6 +20,7 @@ export interface ApiDeps {
   shipments: ShipmentReader;
   /** resolves to the voided shipment, null if it does not exist; rejects with NotVoidableError */
   voidShipment: (id: string, reason: string) => Promise<Shipment | null>;
+  listCarriers: () => CarrierInfo[];
   quote: (req: QuoteRequest) => Promise<Rate | null>;
   /** readiness probe; resolves when dependencies are reachable */
   ready: () => Promise<void>;
@@ -36,6 +38,7 @@ export function buildApp(deps: ApiDeps): FastifyInstance {
 
   app.register(healthRoutes(deps));
   app.register(shipmentRoutes(deps), { prefix: '/v1' });
+  app.register(carrierRoutes(deps), { prefix: '/v1' });
   app.register(internalRoutes(deps), { prefix: '/internal' });
 
   return app;

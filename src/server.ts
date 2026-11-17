@@ -30,6 +30,7 @@ async function main(): Promise<void> {
     serviceAuthSecret: config.serviceAuthSecret,
     shipments: repo,
     voidShipment: (id, reason) => service.voidShipment(id, reason),
+    listCarriers: () => carriers.list(),
     quote: (req) => service.quote(req),
     ready: () => repo.ping(),
     logger: { name: 'shipping-api', level: config.logLevel },

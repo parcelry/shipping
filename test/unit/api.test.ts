@@ -62,6 +62,9 @@ describe('shipping API', () => {
       serviceAuthSecret: SERVICE_AUTH_SECRET,
       shipments: fake,
       voidShipment,
+      listCarriers: () => [
+        { code: 'northwind', name: 'Northwind Parcel', services: [{ code: 'ground', name: 'Northwind Ground', serviceLevel: 'standard' }] },
+      ],
       quote,
       ready,
     });
@@ -295,6 +298,16 @@ describe('shipping API', () => {
       const res = await app.inject({ method: 'POST', url: `/v1/shipments/${mine.id}/void`, headers: bearer(staffToken()) });
       expect(res.statusCode).toBe(409);
       expect(res.json().error.code).toBe('not_voidable');
+    });
+  });
+
+  describe('GET /v1/carriers', () => {
+    it('lists enabled carriers with services', async () => {
+      const res = await app.inject({ method: 'GET', url: '/v1/carriers', headers: bearer(userToken()) });
+      expect(res.json()).toEqual({
+        items: [{ code: 'northwind', name: 'Northwind Parcel', services: [{ code: 'ground', name: 'Northwind Ground', serviceLevel: 'standard' }] }],
+        total: 1,
+      });
     });
   });
 

@@ -47,6 +47,7 @@ JSON bodies on `/v1` are camelCase.
 | `GET /v1/shipments/{id}/label` | ZPL label, `text/plain` |
 | `GET /v1/shipments/{id}/tracking` | stored tracking events |
 | `POST /v1/shipments/{id}/void` | staff only; 409 once shipped |
+| `GET /v1/carriers` | enabled carriers and their services |
 | `GET /internal/shipments?order_id=` | service token; shipments of an order |
 | `POST /internal/rates/quote` | service token; cheapest rate for an address |
 | `GET /healthz`, `GET /readyz` | probes |
