@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.19.0
+- Rate shopping honours the customer's preferred carrier.
+- `GET /v1/carriers`.
+- The worker exits when a broker channel closes, not only when the connection drops.
+
 ## 1.18.0
 - Shipment status is derived from the carrier status and the reservation commit, whichever arrives first. A parcel the carrier scanned before `reservation.committed` arrived no longer stays in `label_created`.
 
