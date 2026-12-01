@@ -304,6 +304,134 @@ describe.skipIf(!TEST_DATABASE_URL)('shipment workflow', () => {
     });
   });
 
+  describe('order.confirmed after the reservation changed', () => {
+    const created = async () => (await outbox()).filter((e) => e.type === 'shipment.created');
+    const orderIdOf = (env: Envelope) => (env.data as { order_id: string }).order_id;
+    /** core-api re-reserved the order and confirms it again */
+    function reconfirm(env: Envelope, reservationId: string, warehouseCode = 'RTM1'): Envelope {
+      coreOrderFor(env, { reservation_id: reservationId, warehouse_code: warehouseCode });
+      return newEnvelope('order.confirmed', { ...env.data, reservation_id: reservationId, warehouse_code: warehouseCode }, 'corr-1') as Envelope;
+    }
+
+    it("announces core-api's reservation when the event's is stale", async () => {
+      const stale = confirmedEvent();
+      const current = randomUUID();
+      coreOrderFor(stale, { reservation_id: current, warehouse_code: 'RTM1' });
+      await service.handleOrderConfirmed(stale);
+
+      const s = await repo.getByOrderId(orderIdOf(stale));
+      expect(s).toMatchObject({ status: 'label_created', reservationId: current, warehouseCode: 'RTM1' });
+      const events = await created();
+      expect(events).toHaveLength(1);
+      expect(events[0].data).toMatchObject({ shipment_id: s!.id, reservation_id: current, warehouse_code: 'RTM1' });
+
+      // the confirmation that belongs to the current reservation changes nothing
+      await service.handleOrderConfirmed(reconfirm(stale, current));
+      expect(await outboxTypes()).toEqual(['shipment.created']);
+    });
+
+    it('announces a labelled shipment again with the new reservation', async () => {
+      const { env, shipment: s } = await createShipment();
+      const next = randomUUID();
+      const second = reconfirm(env, next);
+      await service.handleOrderConfirmed(second);
+      await service.handleOrderConfirmed(second); // redelivery
+
+      const after = await repo.getShipment(s.id);
+      expect(after).toMatchObject({ status: 'label_created', reservationId: next, warehouseCode: 'RTM1' });
+      expect((await pool.query('SELECT count(*) AS n FROM shipments')).rows[0].n).toBe(1);
+      expect(await repo.isProcessed(second.id)).toBe(true);
+
+      const events = await created();
+      expect(await outboxTypes()).toEqual(['shipment.created', 'shipment.created']);
+      expect(events[1].id).not.toBe(events[0].id);
+      expect(events[0].data.reservation_id).toBe(s.reservationId);
+      expect(events[1].data).toEqual({
+        shipment_id: s.id,
+        order_id: s.orderId,
+        customer_id: CUSTOMER_A,
+        reservation_id: next,
+        warehouse_code: 'RTM1',
+        carrier: 'velo',
+        service: 'economy',
+        tracking_number: s.trackingNumber,
+        cost_cents: 795,
+        currency: 'EUR',
+      });
+
+      // inventory commits the new reservation and the shipment moves on
+      await service.handleReservationCommitted(committedEvent(after!));
+      expect((await repo.getShipment(s.id))?.status).toBe('ready_for_pickup');
+    });
+
+    it('publishes nothing when the reservation is unchanged', async () => {
+      const { env, shipment: s } = await createShipment();
+      await service.handleOrderConfirmed(reconfirm(env, s.reservationId!, 'AMS1'));
+      expect(await outboxTypes()).toEqual(['shipment.created']);
+      expect(await repo.getShipment(s.id)).toMatchObject({ reservationId: s.reservationId, warehouseCode: 'AMS1' });
+    });
+
+    it("keeps core-api's reservation when a stale event arrives last", async () => {
+      const { env, shipment: s } = await createShipment();
+      const stale = newEnvelope('order.confirmed', { ...env.data, reservation_id: randomUUID() }, 'corr-1') as Envelope;
+      await service.handleOrderConfirmed(stale);
+      expect(await outboxTypes()).toEqual(['shipment.created']);
+      expect((await repo.getShipment(s.id))?.reservationId).toBe(s.reservationId);
+    });
+
+    it('uses the event when core-api is down', async () => {
+      const { env, shipment: s } = await createShipment();
+      const next = randomUUID();
+      const second = reconfirm(env, next);
+      orders.down = true;
+      await service.handleOrderConfirmed(second);
+      expect((await repo.getShipment(s.id))?.reservationId).toBe(next);
+      expect((await created()).map((e) => e.data.reservation_id)).toEqual([s.reservationId, next]);
+    });
+
+    it('leaves a shipment alone once it is ready for pickup', async () => {
+      const { env, shipment: s } = await createShipment();
+      await service.handleReservationCommitted(committedEvent(s));
+      await service.handleOrderConfirmed(reconfirm(env, randomUUID()));
+      expect(await repo.getShipment(s.id)).toMatchObject({
+        status: 'ready_for_pickup',
+        reservationId: s.reservationId,
+        warehouseCode: 'AMS1',
+      });
+      expect(await outboxTypes()).toEqual(['shipment.created']);
+    });
+
+    it('announces only the new reservation when the label is still being retried', async () => {
+      failLabels = true;
+      const { env, shipment: s } = await createShipment();
+      expect(s.status).toBe('pending');
+      const next = randomUUID();
+      await service.handleOrderConfirmed(reconfirm(env, next));
+      expect(await outboxTypes()).toEqual([]);
+
+      failLabels = false;
+      await retryLabels(repo, service, log);
+      const events = await created();
+      expect(events).toHaveLength(1);
+      expect(events[0].data).toMatchObject({ shipment_id: s.id, reservation_id: next, warehouse_code: 'RTM1' });
+    });
+
+    it('does not ship an order that is on hold', async () => {
+      const stale = confirmedEvent();
+      coreOrderFor(stale, { status: 'on_hold', reservation_id: null, warehouse_code: null });
+      await service.handleOrderConfirmed(stale);
+      expect(await repo.getByOrderId(orderIdOf(stale))).toBeNull();
+      expect(await repo.isProcessed(stale.id)).toBe(true);
+      expect(await outboxTypes()).toEqual([]);
+
+      // the confirmation that follows the new reservation creates the shipment
+      const next = randomUUID();
+      await service.handleOrderConfirmed(reconfirm(stale, next, 'AMS1'));
+      expect(await repo.getByOrderId(orderIdOf(stale))).toMatchObject({ status: 'label_created', reservationId: next });
+      expect((await created()).map((e) => e.data.reservation_id)).toEqual([next]);
+    });
+  });
+
   describe('label purchase failures', () => {
     it('keeps the shipment pending and retries', async () => {
       failLabels = true;

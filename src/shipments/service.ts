@@ -10,6 +10,7 @@ import { Envelope, newEnvelope } from '../events/envelope';
 import { isZpl, renderLabel } from '../legacy/zpl';
 import { Logger, errInfo } from '../logger';
 import { Address, OrderLine, ServiceLevel, Shipment, isServiceLevel } from '../types';
+import { planReservationChange, resolveReservation } from './reservation';
 import { canVoid, planTransitions } from './stateMachine';
 import { parcelWeightGrams } from './weight';
 
@@ -136,6 +137,24 @@ export class ShipmentService {
       await this.repo.markProcessed(env.id, env.type);
       return;
     }
+    if (order?.status === 'on_hold') {
+      // No reservation at the moment; core-api confirms the order again once it has one.
+      this.log.info({ orderId }, 'order on hold, not creating a shipment');
+      await this.repo.markProcessed(env.id, env.type);
+      return;
+    }
+
+    // core-api can confirm an order again with a new reservation after the
+    // first one expired, so the event's reservation may be stale.
+    const reservation = resolveReservation(order, data);
+
+    if (await this.repo.getByOrderId(orderId)) {
+      await this.repo.tx(async (db) => {
+        if (!(await this.repo.markProcessed(env.id, env.type, db))) return;
+        await this.syncReservation(db, orderId, reservation, env.id);
+      });
+      return;
+    }
 
     const shipToRaw = order?.ship_to ?? data.ship_to ?? data.shipping_address;
     const lines = validLines(order?.lines) ? order.lines : data.lines;
@@ -151,13 +170,13 @@ export class ShipmentService {
 
     const created = await this.repo.tx(async (db) => {
       if (!(await this.repo.markProcessed(env.id, env.type, db))) return null;
-      return this.repo.insertPending(db, {
+      const inserted = await this.repo.insertPending(db, {
         id: randomUUID(),
         orderId,
         orderNumber: order?.order_number ?? data.order_number ?? null,
         customerId,
-        reservationId: data.reservation_id ?? order?.reservation_id ?? null,
-        warehouseCode: data.warehouse_code ?? order?.warehouse_code ?? null,
+        reservationId: reservation.reservationId,
+        warehouseCode: reservation.warehouseCode,
         serviceLevel,
         preferredCarrier: order?.customer?.shipping_prefs?.preferred_carrier ?? null,
         weightGrams,
@@ -166,17 +185,69 @@ export class ShipmentService {
         correlationId: env.correlation_id,
         firstRetryAt: new Date(Date.now() + this.opts.labelRetrySeconds * 1000),
       });
+      // another order.confirmed for the order got there first
+      if (!inserted) await this.syncReservation(db, orderId, reservation, env.id);
+      return inserted;
     });
 
-    if (!created) {
-      this.log.info({ orderId, eventId: env.id }, 'shipment for order already exists');
-      return;
-    }
+    if (!created) return;
     this.log.info({ shipmentId: created.id, orderId, weightGrams }, 'shipment created');
 
     // The shipment row is committed. A failed purchase is recorded on it and
     // picked up by the retry job, so it must not fail the event.
     await this.purchaseLabel(created.id);
+  }
+
+  /**
+   * Brings an existing shipment in line with the order's current reservation.
+   * Must run inside a transaction. Inventory can only commit the reservation
+   * named in `shipment.created`, so a shipment that already announced its
+   * label and still waits for the commit announces it again.
+   */
+  private async syncReservation(
+    db: Db,
+    orderId: string,
+    reservation: { reservationId: string | null; warehouseCode: string | null },
+    eventId: string,
+  ): Promise<void> {
+    const existing = await this.repo.getByOrderId(orderId, db);
+    const current = existing ? await this.repo.lockShipment(db, existing.id) : null;
+    const change = current ? planReservationChange(current, reservation.reservationId) : 'none';
+    if (!current || change === 'none' || !reservation.reservationId) {
+      this.log.info({ orderId, eventId }, 'shipment for order already exists');
+      return;
+    }
+    const warehouseCode = reservation.warehouseCode ?? current.warehouseCode;
+    await this.repo.setReservation(db, current.id, reservation.reservationId, warehouseCode);
+    if (change === 'update_and_republish') {
+      await this.repo.enqueueEvent(
+        db,
+        this.shipmentCreatedEvent({ ...current, reservationId: reservation.reservationId, warehouseCode }),
+      );
+    }
+    this.log.info(
+      { shipmentId: current.id, orderId, eventId, from: current.reservationId, to: reservation.reservationId, change },
+      'shipment moved to the new reservation',
+    );
+  }
+
+  private shipmentCreatedEvent(s: Shipment): Envelope<unknown> {
+    return newEnvelope(
+      'shipment.created',
+      {
+        shipment_id: s.id,
+        order_id: s.orderId,
+        customer_id: s.customerId,
+        reservation_id: s.reservationId,
+        warehouse_code: s.warehouseCode,
+        carrier: s.carrier,
+        service: s.service,
+        tracking_number: s.trackingNumber,
+        cost_cents: s.costCents,
+        currency: s.currency,
+      },
+      s.correlationId,
+    );
   }
 
   private async weigh(customerId: string, lines: OrderLine[]): Promise<number> {
@@ -268,22 +339,14 @@ export class ShipmentService {
       });
       await this.repo.enqueueEvent(
         db,
-        newEnvelope(
-          'shipment.created',
-          {
-            shipment_id: current.id,
-            order_id: current.orderId,
-            customer_id: current.customerId,
-            reservation_id: current.reservationId,
-            warehouse_code: current.warehouseCode,
-            carrier: rate.carrier,
-            service: rate.service,
-            tracking_number: label.trackingNumber,
-            cost_cents: label.amountCents,
-            currency: label.currency,
-          },
-          current.correlationId,
-        ),
+        this.shipmentCreatedEvent({
+          ...current,
+          carrier: rate.carrier,
+          service: rate.service,
+          trackingNumber: label.trackingNumber,
+          costCents: label.amountCents,
+          currency: label.currency,
+        }),
       );
       // reservation.committed may have overtaken us
       await this.advance(db, current.id);

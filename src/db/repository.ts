@@ -250,6 +250,14 @@ export class ShipmentRepository implements ShipmentReader {
     );
   }
 
+  /** Points an uncommitted shipment at another reservation. */
+  async setReservation(db: Db, id: string, reservationId: string, warehouseCode: string | null): Promise<void> {
+    await db.query(
+      'UPDATE shipments SET reservation_id = $2, warehouse_code = $3, updated_at = now() WHERE id = $1',
+      [id, reservationId, warehouseCode],
+    );
+  }
+
   async setCarrierStatus(db: Db, id: string, status: CarrierStatus): Promise<void> {
     await db.query(
       'UPDATE shipments SET carrier_status = $2, updated_at = now() WHERE id = $1 AND carrier_status IS DISTINCT FROM $2',

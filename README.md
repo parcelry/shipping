@@ -25,7 +25,11 @@ order.confirmed ──> pending ──label bought──> label_created ──re
 
 - `order.confirmed`: the worker fetches the order from core-api, asks inventory
   for SKU weights (500 g per unit if unknown), rate-shops, buys the label and
-  publishes `shipment.created`.
+  publishes `shipment.created`. The reservation and warehouse come from
+  core-api's order; an order that is `cancelled` or `on_hold` there gets no
+  shipment. When the order is confirmed again with another reservation, a
+  shipment still waiting for `reservation.committed` takes the new
+  reservation and publishes `shipment.created` again.
 - `reservation.committed`: the stock left the shelf, the shipment becomes
   `ready_for_pickup`.
 - The tracking poller asks the carrier every `TRACKING_POLL_SECONDS` and
