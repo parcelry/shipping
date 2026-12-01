@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.19.1
+- A shipment uses the reservation core-api has for the order, not the one in a late `order.confirmed`.
+- An order confirmed again with a new reservation publishes `shipment.created` again while the shipment waits for `reservation.committed`. Such a shipment no longer stays in `label_created`.
+- No shipment for an order that is `on_hold` in core-api.
+
 ## 1.19.0
 - Rate shopping honours the customer's preferred carrier.
 - `GET /v1/carriers`.
